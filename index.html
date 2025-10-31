@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego de Snake</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 50%, #fecfef 100%);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        #game-container {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        h1 {
+            color: #ff006e;
+            margin: 10px 0;
+        }
+        .info-panel {
+            display: flex;
+            justify-content: space-around;
+            margin: 15px 0;
+            flex-wrap: wrap;
+        }
+        .info-item {
+            margin: 5px 15px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #8338ec;
+        }
+        .controls {
+            margin: 15px 0;
+            font-size: 14px;
+            color: #666;
+        }
+        .controls button {
+            margin: 5px;
+            padding: 8px 15px;
+            background: #ff006e;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .controls button:hover {
+            background: #ff4da6;
+        }
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            display: none;
+            z-index: 100;
+        }
+        #game-over h2 {
+            color: #ff006e;
+            margin-top: 0;
+        }
+        #game-over button {
+            margin-top: 15px;
+            padding: 10px 25px;
+            background: #8338ec;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        #game-over button:hover {
+            background: #9d4edd;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>🐍 SNAKE GAME</h1>
+        <div class="info-panel">
+            <div class="info-item">Puntaje: <span id="score">0</span></div>
+            <div class="info-item">Nivel: <span id="level">1</span></div>
+            <div class="info-item">Velocidad: <span id="speed">5</span></div>
+        </div>
+        <div class="controls">
+            <button onclick="increaseSpeed()">⚡ Aumentar Velocidad</button>
+            <button onclick="decreaseSpeed()">🐌 Disminuir Velocidad</button>
+            <button onclick="resetGame()">🔄 Reiniciar</button>
+        </div>
+        <div id="game-over">
+            <h2>¡Juego Terminado!</h2>
+            <p>Puntaje Final: <span id="final-score">0</span></p>
+            <p>Nivel Alcanzado: <span id="final-level">1</span></p>
+            <button onclick="resetGame()">Jugar de Nuevo</button>
+        </div>
+    </div>
+
+    <script>
+        let snake = [];
+        let food;
+        let direction = 'RIGHT';
+        let nextDirection = 'RIGHT';
+        let gridSize = 20;
+        let canvasSize = 400;
+        let score = 0;
+        let level = 1;
+        let speed = 5;
+        let gameOver = false;
+        let frameCounter = 0;
+
+        function setup() {
+            let canvas = createCanvas(canvasSize, canvasSize);
+            canvas.parent('game-container');
+            
+            // Inicializar la serpiente en el centro
+            snake = [
+                {x: 10, y: 10},
+                {x: 9, y: 10},
+                {x: 8, y: 10}
+            ];
+            
+            // Crear comida aleatoria
+            generateFood();
+            
+            // Inicializar controles
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('speed').textContent = speed;
+        }
+
+        function draw() {
+            background(255, 240, 245);
+            
+            // Dibujar cuadrícula de fondo
+            drawGrid();
+            
+            // Actualizar y dibujar juego solo si no está en game over
+            if (!gameOver) {
+                frameCounter++;
+                
+                // Mover la serpiente según la velocidad
+                if (frameCounter % (max(1, floor(60 / speed))) === 0) {
+                    updateSnake();
+                    checkCollisions();
+                }
+            }
+            
+            // Dibujar comida
+            drawFood();
+            
+            // Dibujar serpiente
+            drawSnake();
+        }
+
+        function drawGrid() {
+            stroke(255, 200, 220);
+            strokeWeight(1);
+            for (let i = 0; i <= canvasSize; i += gridSize) {
+                line(i, 0, i, canvasSize);
+                line(0, i, canvasSize, i);
+            }
+        }
+
+        function drawFood() {
+            fill(255, 215, 0); // Amarillo dorado
+            stroke(255, 165, 0); // Naranja
+            strokeWeight(2);
+            ellipse(food.x * gridSize + gridSize/2, food.y * gridSize + gridSize/2, gridSize * 0.9, gridSize * 0.9);
+        }
+
+        function drawSnake() {
+            for (let i = 0; i < snake.length; i++) {
+                let segment = snake[i];
+                
+                // Color degradado: cabeza más clara, cuerpo más oscuro
+                let alpha = map(i, 0, snake.length - 1, 255, 200);
+                
+                if (i === 0) {
+                    // Cabeza de la serpiente - rosa más brillante
+                    fill(255, 105, 180, alpha);
+                    stroke(255, 20, 147);
+                    strokeWeight(2);
+                } else {
+                    // Cuerpo - rosa más suave
+                    fill(255, 182, 193, alpha);
+                    stroke(255, 105, 180);
+                    strokeWeight(1.5);
+                }
+                
+                // Dibujar como cilindro (elipse)
+                ellipse(
+                    segment.x * gridSize + gridSize/2,
+                    segment.y * gridSize + gridSize/2,
+                    gridSize * 0.9,
+                    gridSize * 0.9
+                );
+                
+                // Ojos en la cabeza
+                if (i === 0) {
+                    fill(0);
+                    noStroke();
+                    let eyeSize = gridSize * 0.15;
+                    let offset = gridSize * 0.25;
+                    
+                    if (direction === 'RIGHT') {
+                        ellipse(segment.x * gridSize + gridSize/2 + offset, segment.y * gridSize + gridSize/2 - offset/2, eyeSize, eyeSize);
+                        ellipse(segment.x * gridSize + gridSize/2 + offset, segment.y * gridSize + gridSize/2 + offset/2, eyeSize, eyeSize);
+                    } else if (direction === 'LEFT') {
+                        ellipse(segment.x * gridSize + gridSize/2 - offset, segment.y * gridSize + gridSize/2 - offset/2, eyeSize, eyeSize);
+                        ellipse(segment.x * gridSize + gridSize/2 - offset, segment.y * gridSize + gridSize/2 + offset/2, eyeSize, eyeSize);
+                    } else if (direction === 'UP') {
+                        ellipse(segment.x * gridSize + gridSize/2 - offset/2, segment.y * gridSize + gridSize/2 - offset, eyeSize, eyeSize);
+                        ellipse(segment.x * gridSize + gridSize/2 + offset/2, segment.y * gridSize + gridSize/2 - offset, eyeSize, eyeSize);
+                    } else if (direction === 'DOWN') {
+                        ellipse(segment.x * gridSize + gridSize/2 - offset/2, segment.y * gridSize + gridSize/2 + offset, eyeSize, eyeSize);
+                        ellipse(segment.x * gridSize + gridSize/2 + offset/2, segment.y * gridSize + gridSize/2 + offset, eyeSize, eyeSize);
+                    }
+                }
+            }
+        }
+
+        function updateSnake() {
+            direction = nextDirection;
+            
+            // Calcular nueva posición de la cabeza
+            let head = {x: snake[0].x, y: snake[0].y};
+            
+            if (direction === 'RIGHT') head.x++;
+            if (direction === 'LEFT') head.x--;
+            if (direction === 'UP') head.y--;
+            if (direction === 'DOWN') head.y++;
+            
+            snake.unshift(head);
+            
+            // Verificar si come la comida
+            if (head.x === food.x && head.y === food.y) {
+                score += 10 * level;
+                
+                // Subir de nivel cada 50 puntos
+                let newLevel = floor(score / 50) + 1;
+                if (newLevel > level) {
+                    level = newLevel;
+                    // Aumentar velocidad automáticamente con el nivel
+                    speed = min(15, 5 + level);
+                    document.getElementById('speed').textContent = speed;
+                }
+                
+                document.getElementById('score').textContent = score;
+                document.getElementById('level').textContent = level;
+                
+                generateFood();
+            } else {
+                snake.pop();
+            }
+        }
+
+        function generateFood() {
+            let newFood;
+            let validPosition = false;
+            
+            while (!validPosition) {
+                newFood = {
+                    x: floor(random(gridSize)),
+                    y: floor(random(gridSize))
+                };
+                
+                validPosition = true;
+                for (let segment of snake) {
+                    if (segment.x === newFood.x && segment.y === newFood.y) {
+                        validPosition = false;
+                        break;
+                    }
+                }
+            }
+            
+            food = newFood;
+        }
+
+        function checkCollisions() {
+            let head = snake[0];
+            
+            // Colisión con paredes
+            if (head.x < 0 || head.x >= canvasSize/gridSize || 
+                head.y < 0 || head.y >= canvasSize/gridSize) {
+                endGame();
+                return;
+            }
+            
+            // Colisión consigo misma
+            for (let i = 1; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    endGame();
+                    return;
+                }
+            }
+        }
+
+        function endGame() {
+            gameOver = true;
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-level').textContent = level;
+            document.getElementById('game-over').style.display = 'block';
+        }
+
+        function keyPressed() {
+            if (gameOver) return;
+            
+            // Cambiar dirección, pero no permitir movimiento en dirección opuesta
+            if (keyCode === UP_ARROW && direction !== 'DOWN') {
+                nextDirection = 'UP';
+            } else if (keyCode === DOWN_ARROW && direction !== 'UP') {
+                nextDirection = 'DOWN';
+            } else if (keyCode === RIGHT_ARROW && direction !== 'LEFT') {
+                nextDirection = 'RIGHT';
+            } else if (keyCode === LEFT_ARROW && direction !== 'RIGHT') {
+                nextDirection = 'LEFT';
+            }
+            
+            return false; // Prevenir comportamiento por defecto
+        }
+
+        function increaseSpeed() {
+            if (speed < 20) {
+                speed++;
+                document.getElementById('speed').textContent = speed;
+            }
+        }
+
+        function decreaseSpeed() {
+            if (speed > 1) {
+                speed--;
+                document.getElementById('speed').textContent = speed;
+            }
+        }
+
+        function resetGame() {
+            snake = [
+                {x: 10, y: 10},
+                {x: 9, y: 10},
+                {x: 8, y: 10}
+            ];
+            direction = 'RIGHT';
+            nextDirection = 'RIGHT';
+            score = 0;
+            level = 1;
+            speed = 5;
+            gameOver = false;
+            frameCounter = 0;
+            
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('speed').textContent = speed;
+            document.getElementById('game-over').style.display = 'none';
+            
+            generateFood();
+        }
+    </script>
+</body>
+</html>
